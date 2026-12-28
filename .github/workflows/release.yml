@@ -1,0 +1,40 @@
+name: Release Petal Meridian Atlas
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: petal-meridian-v0.1.0
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'brajesh31-dev/petal-meridian-atlas' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ef0af6c598a6412b0dcd77c9d84357febf5e82ec
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Create verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verified=ef0af6c598a6412b0dcd77c9d84357febf5e82ec
+          test "$(git rev-parse HEAD)" = "$verified"
+          if gh release view v0.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite.' >&2; exit 1
+          fi
+          gh release create v0.1.0 --repo "$GITHUB_REPOSITORY" --target "$verified" --title 'Petal Meridian Atlas v0.1.0 · When the world blooms' --notes 'Original independent educational flowering-season atlas. Six fictional sites, two seasons, 252 synthetic records, exact local CSV import/export and six browser configurations verified. Not a live NASA dataset or forecast.'
+          gh release view v0.1.0 --repo "$GITHUB_REPOSITORY" --json tagName,url,isDraft,isPrerelease,targetCommitish > "$RUNNER_TEMP/petal-release.json"
+          node -e 'const r=require(process.argv[1]);if(r.isDraft||r.isPrerelease||r.tagName!=="v0.1.0")throw Error("Unexpected release status");console.log(JSON.stringify(r))' "$RUNNER_TEMP/petal-release.json"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.0" --jq '.object.sha')" = "$verified"
