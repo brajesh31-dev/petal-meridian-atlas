@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeSample,parseCSV,getSeries,summarize,serialize,compare} from '../core.mjs';
+import {readFileSync} from 'node:fs';
+test('deterministic six-site two-year sample and stored source agree',()=>{const rows=makeSample();assert.equal(rows.length,252);assert.equal(new Set(rows.map(r=>r.site)).size,6);assert.deepEqual(parseCSV(readFileSync(new URL('../data/sample-observations.csv',import.meta.url),'utf8')),rows)});
+test('peak tie earliest, observed threshold, missing weeks not inferred',()=>{const rows=[{site:'A',year:2026,week:9,bloom:20},{site:'A',year:2026,week:5,bloom:80},{site:'A',year:2026,week:7,bloom:80}];assert.equal(summarize(rows,30).peak.week,5);assert.equal(summarize(rows,90).first,null);assert.equal(summarize([],30).mean,null);assert.equal(summarize(rows,30).first.week,5);assert.equal(summarize(rows).mean,60)});
+test('CSV validation, duplicates, bounds and round-trip',()=>{const s='site,year,week,bloom\nSample A,2026,3,12.5\nSample A,2026,5,90\n';assert.equal(serialize(parseCSV(s)),s);for(const bad of ['bad','site,year,week,bloom\nA,2026,0,50','site,year,week,bloom\nA,2026,54,50','site,year,week,bloom\nA,2026,1,101','site,year,week,bloom\nA,2026,3,20\nA,2026,3,21','site,year,week,bloom\n<script>,2026,1,99','site,year,week,bloom\nA,2026,1,','site,year,week,bloom\nA,2026,1,1e1'])assert.throws(()=>parseCSV(bad))});
+test('sample peak shift and selected source are correct',()=>{const x=makeSample(),a=getSeries(x,'Alpine Meadow',2025),b=getSeries(x,'Alpine Meadow',2026);assert.equal(a.length,21);assert.equal(summarize(a).peak.week,18);assert.equal(summarize(b).peak.week,19);assert.equal(compare(x,'Alpine Meadow',2025,2026,30).shift,1)});
